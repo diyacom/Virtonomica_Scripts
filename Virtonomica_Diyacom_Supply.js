@@ -2,22 +2,22 @@
 // @name        Virtonomica_Diyacom_Supply
 // @namespace   Violentmonkey Scripts
 // @grant       none
-// @version     1.8
+// @version     1.7
 // @author      Diyacom
-// @description Ìîäèôèêàöèÿ ñòðàíèöû "Ñíàáæåíèå"
+// @description ÐœÐ¾Ð´Ð¸Ñ„Ð¸ÐºÐ°Ñ†Ð¸Ñ ÑÑ‚Ñ€Ð°Ð½Ð¸Ñ†Ñ‹ "Ð¡Ð½Ð°Ð±Ð¶ÐµÐ½Ð¸Ðµ"
 // @include     http*://*virtonomic*.*/*/main/unit/view/*/supply*
 // @include     http*://*virtonomic*.*/api/*/main/unit/supply/summary*
 // @include        http*://*virtonomic*.*/api/*/main/unit/supply/set*
 // @match       https://virtonomica.ru/api/vera/main/unit/supply/summary
-// @downloadURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
-// @updateURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
+// @downloadURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Virtonomica_Diyacom_Supply.js
+// @updateURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Virtonomica_Diyacom_Supply.js
 // ==/UserScript==
 
   var run = function () {
 
     var href = location.href;
-    const id_shop = location.href.match(/\/view\/(\d+)\//)?.[1];    	  
-    var realm = href.replace('https://virtonomica.ru/','');
+    var id_shop = /(\d+)/.exec(location.href)[0];
+ 	  var realm = href.replace('https://virtonomica.ru/','');
     realm = realm.substr(0,4);
  	  var link_api = `https://virtonomica.ru/api/${realm}/main/unit/summary?id=${id_shop}`;
 
@@ -31,7 +31,7 @@
       }
       if (!parseInt(quality) && quality != '' ) {
         quality = quality.replace(/\s/g, '');
-        quality = /(\d+(?:\.\d+)?)/.exec(quality);
+        quality = /(\d+\.\d+)/.exec(quality);
         if ( quality != null ) {
           quality = quality[1];
         } else return '';
@@ -62,7 +62,7 @@
       }
     };
     function Edit_card(selector){
-            $('thead > tr > th:nth-child(4)', selector).after('<th class="mob-hide">Ö/Ê</th>');
+            $('thead > tr > th:nth-child(4)', selector).after('<th class="mob-hide">Ð¦/Ðš</th>');
             var line = $('tbody > tr', selector);
             line.each(function(id){
               var price_s = $('td.text-right.text-middle.offer_price', this)
@@ -128,9 +128,9 @@
 
   
 
-   // Îòñëåæèâàåì íàæàòèå êíîïêè "çàêàç"
+   // ÐžÑ‚ÑÐ»ÐµÐ¶Ð¸Ð²Ð°ÐµÐ¼ Ð½Ð°Ð¶Ð°Ñ‚Ð¸Ðµ ÐºÐ½Ð¾Ð¿ÐºÐ¸ "Ð·Ð°ÐºÐ°Ð·"
       var target = document.querySelector('div.modal');
-       // ñîçäàåì ýêçåìïëÿð íàáëþäàòåëÿ
+       // ÑÐ¾Ð·Ð´Ð°ÐµÐ¼ ÑÐºÐ·ÐµÐ¼Ð¿Ð»ÑÑ€ Ð½Ð°Ð±Ð»ÑŽÐ´Ð°Ñ‚ÐµÐ»Ñ
       var observer = new MutationObserver(function(mutations) {
         var modal = $('#materials-offer-list > div > table', target);
 //          console.log(modal);
@@ -143,7 +143,7 @@
                   console.log('mc_an = ', mc_an);
                   console.log($('thead > tr', this));
                   console.log('DL = ', $('div.table-responsive').length)
-                  $('thead > tr', mc_an).append('<th class="mob-hide">Ö/Ê</th>');
+                  $('thead > tr', mc_an).append('<th class="mob-hide">Ð¦/Ðš</th>');
                 }
               })
                 
@@ -159,17 +159,17 @@
           }
           });    
       });
-      // íàñòðàèâàåì íàáëþäàòåëü
+      // Ð½Ð°ÑÑ‚Ñ€Ð°Ð¸Ð²Ð°ÐµÐ¼ Ð½Ð°Ð±Ð»ÑŽÐ´Ð°Ñ‚ÐµÐ»ÑŒ
       var config = { attributes: false, childList: true, characterData: false, subtree: true }
-      // ïåðåäàåì ýëåìåíò è íàñòðîéêè â íàáëþäàòåëü
+      // Ð¿ÐµÑ€ÐµÐ´Ð°ÐµÐ¼ ÑÐ»ÐµÐ¼ÐµÐ½Ñ‚ Ð¸ Ð½Ð°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸ Ð² Ð½Ð°Ð±Ð»ÑŽÐ´Ð°Ñ‚ÐµÐ»ÑŒ
       observer.observe(target, config);
-      // ïîçæå ìîæíî îñòàíîâèòü íàáëþäåíèå
+      // Ð¿Ð¾Ð·Ð¶Ðµ Ð¼Ð¾Ð¶Ð½Ð¾ Ð¾ÑÑ‚Ð°Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ Ð½Ð°Ð±Ð»ÑŽÐ´ÐµÐ½Ð¸Ðµ
 //      observer.disconnect();      
     });
   };
 run();
 /*  
-// Õàê, ÷òî áû ïîëó÷èòü ïîëíîöåííûé äîñòóï ê DOM >:]
+// Ð¥Ð°Ðº, Ñ‡Ñ‚Ð¾ Ð±Ñ‹ Ð¿Ð¾Ð»ÑƒÑ‡Ð¸Ñ‚ÑŒ Ð¿Ð¾Ð»Ð½Ð¾Ñ†ÐµÐ½Ð½Ñ‹Ð¹ Ð´Ð¾ÑÑ‚ÑƒÐ¿ Ðº DOM >:]
 var script = document.createElement("script");
 script.textContent = '(' + run.toString() + ')();';
 document.documentElement.appendChild(script);
