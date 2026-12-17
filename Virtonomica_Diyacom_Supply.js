@@ -9,15 +9,15 @@
 // @include     http*://*virtonomic*.*/api/*/main/unit/supply/summary*
 // @include        http*://*virtonomic*.*/api/*/main/unit/supply/set*
 // @match       https://virtonomica.ru/api/vera/main/unit/supply/summary
-// @downloadURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Virtonomica_Diyacom_Supply.js
-// @updateURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Virtonomica_Diyacom_Supply.js
+// @downloadURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
+// @updateURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
 // ==/UserScript==
 
   var run = function () {
 
     var href = location.href;
-    var id_shop = /(\d+)/.exec(location.href)[0];
- 	  var realm = href.replace('https://virtonomica.ru/','');
+    const id_shop = location.href.match(/\/view\/(\d+)\//)?.[1];    	  
+    var realm = href.replace('https://virtonomica.ru/','');
     realm = realm.substr(0,4);
  	  var link_api = `https://virtonomica.ru/api/${realm}/main/unit/summary?id=${id_shop}`;
 
