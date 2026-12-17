@@ -2,7 +2,7 @@
 // @name        Virtonomica_Diyacom_Supply
 // @namespace   Violentmonkey Scripts
 // @grant       none
-// @version     1.7
+// @version     1.8
 // @author      Diyacom
 // @description Модификация страницы "Снабжение"
 // @include     http*://*virtonomic*.*/*/main/unit/view/*/supply*
@@ -16,7 +16,7 @@
   var run = function () {
 
     var href = location.href;
-    var id_shop = /(\d+)/.exec(location.href)[0];
+    const id_shop = location.href.match(/\/view\/(\d+)\//)?.[1];
  	  var realm = href.replace('https://virtonomica.ru/','');
     realm = realm.substr(0,4);
  	  var link_api = `https://virtonomica.ru/api/${realm}/main/unit/summary?id=${id_shop}`;
@@ -31,7 +31,7 @@
       }
       if (!parseInt(quality) && quality != '' ) {
         quality = quality.replace(/\s/g, '');
-        quality = /(\d+\.\d+)/.exec(quality);
+        quality = /(\d+(?:\.\d+)?)/.exec(quality);
         if ( quality != null ) {
           quality = quality[1];
         } else return '';
