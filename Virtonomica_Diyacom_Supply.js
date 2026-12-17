@@ -7,10 +7,10 @@
 // @description Модификация страницы "Снабжение"
 // @include     http*://*virtonomic*.*/*/main/unit/view/*/supply*
 // @include     http*://*virtonomic*.*/api/*/main/unit/supply/summary*
-// @include        http*://*virtonomic*.*/api/*/main/unit/supply/set*
+// @include     http*://*virtonomic*.*/api/*/main/unit/supply/set*
 // @match       https://virtonomica.ru/api/vera/main/unit/supply/summary
-// @downloadURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Virtonomica_Diyacom_Supply.js
-// @updateURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Virtonomica_Diyacom_Supply.js
+// @downloadURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
+// @updateURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
 // ==/UserScript==
 
   var run = function () {
