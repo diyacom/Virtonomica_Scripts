@@ -2,7 +2,7 @@
 // @name        Virtonomica_Diyacom_Supply
 // @namespace   Violentmonkey Scripts
 // @grant       none
-// @version     1.7
+// @version     1.8
 // @author      Diyacom
 // @description Модификация страницы "Снабжение"
 // @include     http*://*virtonomic*.*/*/main/unit/view/*/supply*
@@ -31,7 +31,7 @@
       }
       if (!parseInt(quality) && quality != '' ) {
         quality = quality.replace(/\s/g, '');
-        quality = /(\d+\.\d+)/.exec(quality);
+        quality = /(\d+(?:\.\d+)?)/.exec(quality);
         if ( quality != null ) {
           quality = quality[1];
         } else return '';
