@@ -6,8 +6,8 @@
 // @version     1.0
 // @author      -
 // @description 27.07.2020, 19:04:54
-// @downloadURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Common.js
-// @updateURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Common.js
+// @downloadURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Diyacom_Common.js
+// @updateURL https://github.com/diyacom/Virtonomica_Scripts/blob/main/Diyacom_Common.js
 // ==/UserScript==
 
 //  $(window).load(function(){
