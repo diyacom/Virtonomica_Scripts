@@ -2,175 +2,130 @@
 // @name        Virtonomica_Diyacom_Supply
 // @namespace   Violentmonkey Scripts
 // @grant       none
-// @version     1.8
+// @version     1.9
 // @author      Diyacom
-// @description Модификация страницы "Снабжение"
+// @description Модификация страницы "Снабжение" (Расчет Ц/К)
 // @include     http*://*virtonomic*.*/*/main/unit/view/*/supply*
-// @include     http*://*virtonomic*.*/api/*/main/unit/supply/summary*
-// @include     http*://*virtonomic*.*/api/*/main/unit/supply/set*
-// @match       https://virtonomica.ru/api/vera/main/unit/supply/summary
 // @downloadURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
-// @updateURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
+// @updateURL   https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
 // ==/UserScript==
 
-  var run = function () {
+(function() {
+    'use strict';
 
-    var href = location.href;
-    const id_shop = location.href.match(/\/view\/(\d+)\//)?.[1];
- 	  var realm = href.replace('https://virtonomica.ru/','');
-    realm = realm.substr(0,4);
- 	  var link_api = `https://virtonomica.ru/api/${realm}/main/unit/summary?id=${id_shop}`;
+    // Флаг для отладки (поставить true, если нужны логи в консоли)
+    const DEBUG = false; 
+    const log = (...args) => { if (DEBUG) console.log('[Supply PQ]', ...args); };
 
-    function p_q_f(price, quality) {
-      if (price == undefined){
-        return;      }
-      if (!parseInt(price) && price != '' ) {
-        price = price.replace(/\s/g, '');
-        price = /(\d+\.*\d*)/.exec(price);
-        price = price[1];
-      }
-      if (!parseInt(quality) && quality != '' ) {
-        quality = quality.replace(/\s/g, '');
-        quality = /(\d+(?:\.\d+)?)/.exec(quality);
-        if ( quality != null ) {
-          quality = quality[1];
-        } else return '';
-      }
-      return (price / quality).toFixed(2);
-    }
-
-    function Edit_item(selector){
-      var price_s = $("td.text-right.text-middle.offer_price", selector);
-      if (price_s.text().length > 0 ) {
-        var price_a = /(\d+\.*\d*)/.exec(price_s.text().replace(/\s/g, ''));
-        if ( price_a != null ) {
-          var price = price_a[1];
-          
-          var quality_s = $("td.text-right.text-middle.quality", selector);
-          if (quality_s.text().length > 0 ) {
-            var quality_a = /(\d+\.\d+)/.exec(quality_s.text());
-            if ( quality_a != null ) {
-              quality = quality_a[1];
-          if ( quality != null ) {
-          };
-          var p_q = (price / quality).toFixed(2);
-          console.log(price, quality );
-          price_s.append('<span> / '+p_q+'</span>').css('color', 'blue');
-            };
-          };
-        } else {console.log('false price_a', price_s.text().replace(/\s/g, ''))}
-      }
-    };
-    function Edit_card(selector){
-            $('thead > tr > th:nth-child(4)', selector).after('<th class="mob-hide">Ц/К</th>');
-            var line = $('tbody > tr', selector);
-            line.each(function(id){
-              var price_s = $('td.text-right.text-middle.offer_price', this)
-              var price = price_s.text();
-              var quality = $('td.text-right.text-middle.quality', this).text();
-              var p_q = p_q_f(price, quality);
-              p_q = $(`<td class="mob-hide">${p_q}</td>`).css('color', 'blue').addClass('text-middle')
-              price_s.after(p_q)
-            })
-    }
-
-    var TC = document.querySelector('div#wrapper');
-    if (TC != null) {
-      Edit_card(TC);
-    }
-    var OC = new MutationObserver(function(MC) {
-      MC.forEach(function(m_c) {
-        if (m_c.addedNodes.length > 1) {
-          m_c.addedNodes.forEach(function(mc_an) {
-            if (mc_an.nodeName == 'DIV') {
-              TC = document.querySelector('div.tabbable-custom');
-            }
-          })
-        }
-      })
-//      console.log('MC.addedNodes', MC.addedNodes);
-      
-    })
-    var CC = { attributes: false, childList: true, characterData: false, subtree: true }
-    OC.observe(TC, CC);
+    // 1. Парсинг данных из URL
+    const href = location.href;
+    const id_shop_match = href.match(/\/view\/(\d+)\//);
+    if (!id_shop_match) return; // Если это не страница магазина, выходим
+    const id_shop = id_shop_match[1];
     
-    $(window).load(function(){
-//    $(document).ready(function() {
-//    $(document).load(function() {
+    // Получаем realm из пути (например, /vera/main/... -> vera)
+    const realm = location.pathname.split('/')[1]; 
 
-      var target_card = document.querySelector('div#mainContent');
-//      console.log(target_card);
-//      console.log(target_card.childNodes);
+    // 2. Функция расчета Цены / Качества
+    function calcPQ(priceStr, qualityStr) {
+        if (!priceStr || !qualityStr) return '';
 
-      if (target_card != null) {
-           Edit_card(target_card);
-      }
-      var observer_card = new MutationObserver(function(mutations_card) {
-//        console.log('MC', mutations_card);
-        mutations_card.forEach(function(mutation_card) {
-          if (mutation_card.addedNodes.length > 3) {
-//            console.log(mutation_card.addedNodes);
-            mutation_card.addedNodes.forEach(function(card) {
-//              console.log(card);
-              card = $('div.col-sm-12 > div.table-responsive', card);
-              if (card.length > 0) {
-//                console.log(card);
-                Edit_card(card);
-              } //else {console.log('l=0', card)} 
+        // Чистим и парсим цену
+        let price = priceStr.replace(/\s/g, '');
+        const priceMatch = price.match(/(\d+(?:[.,]\d+)?)/);
+        if (!priceMatch) return '';
+        price = parseFloat(priceMatch[1].replace(',', '.'));
 
-            })
-          }
-        })
-      })
-      var config_card = { attributes: false, childList: true, characterData: false, subtree: true }
-//      console.log(target_card, config_card)
-      observer_card.observe(target_card, config_card);
+        // Чистим и парсим качество (теперь поддерживает и целые числа)
+        let quality = qualityStr.replace(/\s/g, '');
+        const qualityMatch = quality.match(/(\d+(?:[.,]\d+)?)/);
+        if (!qualityMatch) return '';
+        quality = parseFloat(qualityMatch[1].replace(',', '.'));
 
-  
+        if (quality === 0) return '∞'; // Защита от деления на ноль
 
-   // Отслеживаем нажатие кнопки "заказ"
-      var target = document.querySelector('div.modal');
-       // создаем экземпляр наблюдателя
-      var observer = new MutationObserver(function(mutations) {
-        var modal = $('#materials-offer-list > div > table', target);
-//          console.log(modal);
-          mutations.forEach(function(mutation) {
-//            console.log(mutation.addedNodes.length);
-            if (mutation.type == 'childList' && mutation.addedNodes.length > 1) {
-              console.log('Debug', mutation);
-              mutation.addedNodes.forEach(function(mc_an) {
-                if (mc_an.nodeName == 'DIV') {
-                  console.log('mc_an = ', mc_an);
-                  console.log($('thead > tr', this));
-                  console.log('DL = ', $('div.table-responsive').length)
-                  $('thead > tr', mc_an).append('<th class="mob-hide">Ц/К</th>');
-                }
-              })
+        return (price / quality).toFixed(2);
+    }
+
+    // 3. Основная функция добавления колонки в таблицу
+    function addPQColumn(tableSelector) {
+        const $table = $(tableSelector);
+        
+        // ЗАЩИТА: Если колонка уже добавлена, не делаем это повторно
+        if ($table.hasClass('pq-processed')) return;
+        $table.addClass('pq-processed');
+
+        // Добавляем заголовок
+        $table.find('thead > tr > th').eq(3).after('<th class="mob-hide">Ц/К</th>');
+
+        // Добавляем значения в строки
+        $table.find('tbody > tr').each(function() {
+            const $row = $(this);
+            // Адаптация под разные классы цен (в модалке и в основной таблице они могут отличаться)
+            const priceText = $row.find('td.offer_price, td.money.trans-price-total').first().text();
+            const qualityText = $row.find('td.quality, td.money.trans-quality').first().text();
+            
+            const pq = calcPQ(priceText, qualityText);
+            
+            const $td = $('<td class="mob-hide text-middle"></td>')
+                .text(pq)
+                .css('color', 'blue');
                 
+            // В модалке может быть специфичный фон
+            if ($row.find('.trans-price-total').length > 0) {
+                $td.css('background-color', '#e4fffe');
+            }
 
-//            console.log('Debug', $('thead', modal));
-            var line = $('tbody > tr', modal);
-            line.each(function(id){
-              var price = $('td.text-right.text-middle.money.trans-price-total', this).text();
-              var quality = $('td.text-right.text-middle.money.trans-quality', this).text();
-              var p_q = p_q_f(price, quality);
-              $(this).append(`<td class="mob-hide" style = "background-color:#e4fffe">${p_q}</td>`);
-            })
-          }
-          });    
-      });
-      // настраиваем наблюдатель
-      var config = { attributes: false, childList: true, characterData: false, subtree: true }
-      // передаем элемент и настройки в наблюдатель
-      observer.observe(target, config);
-      // позже можно остановить наблюдение
-//      observer.disconnect();      
+            // Вставляем после 4-й колонки (индекс 3)
+            $row.find('td').eq(3).after($td);
+        });
+    }
+
+    // 4. Инициализация и наблюдатели
+    $(function() { // Аналог document.ready
+        
+        // Обработка основной таблицы при загрузке
+        const initMainTable = () => {
+            const $mainTable = $('div#mainContent div.table-responsive table');
+            if ($mainTable.length) addPQColumn($mainTable);
+        };
+        
+        initMainTable();
+
+        // Наблюдатель за основным контентом (AJAX подгрузка таблиц)
+        const mainObserver = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                for (const node of mutation.addedNodes) {
+                    if (node.nodeType === 1) { // Element node
+                        const $table = $(node).find('div.table-responsive table').addBack('table');
+                        if ($table.length) {
+                            $table.each((i, tbl) => addPQColumn(tbl));
+                        }
+                    }
+                }
+            }
+        });
+        
+        const mainContent = document.querySelector('div#mainContent');
+        if (mainContent) {
+            mainObserver.observe(mainContent, { childList: true, subtree: true });
+        }
+
+        // Наблюдатель за модальным окном (Список офферов)
+        const modalObserver = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                if (mutation.addedNodes.length > 0) {
+                    const $modalTable = $('#materials-offer-list > div > table');
+                    if ($modalTable.length) {
+                        addPQColumn($modalTable);
+                    }
+                }
+            }
+        });
+        
+        const modalTarget = document.querySelector('div.modal');
+        if (modalTarget) {
+            modalObserver.observe(modalTarget, { childList: true, subtree: true });
+        }
     });
-  };
-run();
-/*  
-// Хак, что бы получить полноценный доступ к DOM >:]
-var script = document.createElement("script");
-script.textContent = '(' + run.toString() + ')();';
-document.documentElement.appendChild(script);
-*/
+})();
