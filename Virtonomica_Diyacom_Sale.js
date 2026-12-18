@@ -7,6 +7,8 @@
 // @version     1.1
 // @author      -
 // @description Модификация страницы "Сбыт"
+// @downloadURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Sale.js
+// @updateURL   https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Sale.js
 // ==/UserScript==
 
 //    alert('FFF');
