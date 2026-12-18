@@ -2,7 +2,7 @@
 // @name        Virtonomica_Diyacom_Supply
 // @namespace   Violentmonkey Scripts
 // @grant       none
-// @version     1.11
+// @version     1.12
 // @author      Diyacom
 // @description Модификация страницы "Снабжение" (Расчет Ц/К + сортировка)
 // @include     http*://*virtonomic*.*/*/main/unit/view/*/supply*
@@ -35,35 +35,56 @@
         return (price / quality).toFixed(2);
     }
 
-    // 2. Универсальная функция добавления колонки с кнопкой сортировки
+    // 2. Универсальная функция добавления колонки
     function addPQColumn(table) {
         const $table = $(table);
 
-        // Защита от повторной обработки
-        if ($table.hasClass('pq-processed')) return;
-        $table.addClass('pq-processed');
+        // ЗАЩИТА: проверяем наличие уже добавленной колонки pq-col
+        // (надёжнее, чем класс pq-processed, т.к. класс мог остаться с неудачной попытки)
+        if ($table.find('th.pq-col').length > 0) {
+            log('Колонка уже есть, пропускаем');
+            return;
+        }
 
-        // Ищем заголовок "Качество"
+        // === ПОИСК КОЛОНКИ "КАЧЕСТВО" ===
         let $qualityHeader = null;
         let qualityIndex = -1;
+
+        // Способ 1: ищем по нормализованному тексту заголовка
+        // "Качество" → "качество", "Кач." → "кач", "Quality" → "quality"
         $table.find('thead > tr > th').each(function (i) {
-            const text = $(this).text().trim().toLowerCase();
-            if (text === 'качество' || text === 'quality') {
+            const text = $(this).text().toLowerCase().replace(/[\s.]/g, '');
+            if (text.includes('кач') || text.includes('quality')) {
                 $qualityHeader = $(this);
                 qualityIndex = i;
+                log('Найден заголовок качества, индекс:', i, 'текст:', $(this).text());
                 return false;
             }
         });
 
+        // Способ 2 (резервный): ищем по классу ячеек quality / trans-quality
+        if (!$qualityHeader) {
+            const $qualityCell = $table.find('tbody > tr').first()
+                .find('td.trans-quality, td.quality').first();
+            if ($qualityCell.length > 0) {
+                qualityIndex = $qualityCell.index();
+                $qualityHeader = $table.find('thead > tr > th').eq(qualityIndex);
+                log('Найден заголовок по классу ячейки, индекс:', qualityIndex);
+            }
+        }
+
         if (!$qualityHeader || qualityIndex < 0) {
-            log('Таблица без колонки "Качество" пропущена');
+            log('Таблица без колонки качества пропущена');
             return;
         }
 
-        // Вставляем заголовок Ц/К с кнопкой сортировки (стилистика как у остальных)
+        // Помечаем таблицу как обработанную (на случай, если в будущем защита по классу понадобится)
+        $table.addClass('pq-processed');
+
+        // Вставляем заголовок Ц/К с кнопкой сортировки ПОСЛЕ "Качество"
         $qualityHeader.after(
             '<th class="mob-hide pq-col sorting">' +
-            '<button type="button" class="link pq-sort-btn" title="Сортировка по Ц/К (только текущая страница)">Ц/К</button>' +
+            '<button type="button" class="link pq-sort-btn" title="Сортировка по Ц/К (текущая страница)">Ц/К</button>' +
             '</th>'
         );
 
@@ -75,6 +96,7 @@
             const $qualityCell = $cells.eq(qualityIndex);
             if ($qualityCell.length === 0) return;
 
+            // Ищем цену: trans-total_cost (оборудование), trans-price-total (снабжение-модалка), offer_price (снабжение-основная)
             let priceText = '';
             const $priceCell = $row.find('td.trans-total_cost, td.trans-price-total, td.offer_price').first();
             if ($priceCell.length > 0) {
@@ -87,25 +109,26 @@
             const $td = $('<td class="mob-hide text-middle pq-col"></td>')
                 .text(pq)
                 .css('color', 'blue')
-                .attr('data-pq-value', pq === '∞' ? '999999999' : pq); // для сортировки
+                .attr('data-pq-value', pq === '∞' ? '999999999' : pq);
 
+            // Фон для модалки оборудования
             if ($row.find('.trans-total_cost').length > 0) {
                 $td.css('background-color', '#e4fffe');
             }
 
             $qualityCell.after($td);
         });
+
+        log('Колонка Ц/К добавлена');
     }
 
-    // 3. Клиентская сортировка таблицы по колонке Ц/К
+    // 3. Клиентская сортировка
     function sortTableByPQ($table) {
         const $pqHeader = $table.find('th.pq-col');
         if ($pqHeader.length === 0) return;
 
-        // Определяем текущее направление (по умолчанию — ASC при первом клике)
         const isAsc = !$pqHeader.hasClass('sorting_asc');
 
-        // Сбрасываем классы сортировки у всех заголовков этой таблицы
         $table.find('thead th').removeClass('sorting_asc sorting_desc');
         $pqHeader.addClass(isAsc ? 'sorting_asc' : 'sorting_desc');
 
@@ -113,50 +136,43 @@
         const $rows = $tbody.find('tr').get();
 
         $rows.sort(function (a, b) {
-            // Берём числовое значение из data-атрибута (надёжнее, чем парсить текст)
             let valA = parseFloat($(a).find('td.pq-col').attr('data-pq-value'));
             let valB = parseFloat($(b).find('td.pq-col').attr('data-pq-value'));
-
-            // Если значения не удалось получить — в конец
             if (isNaN(valA)) valA = Infinity;
             if (isNaN(valB)) valB = Infinity;
-
             return isAsc ? valA - valB : valB - valA;
         });
 
-        // Перестраиваем DOM
         $.each($rows, function (idx, row) {
             $tbody.append(row);
         });
 
-        // Чередование фона строк (если используется на сайте)
+        // Восстановление чередования строк
         $tbody.find('tr').removeClass('off-str-0 off-str-1').each(function (i) {
             $(this).addClass('off-str-' + (i % 2));
         });
-
-        log('Сортировка Ц/К:', isAsc ? 'ASC' : 'DESC');
     }
 
     // 4. Инициализация
     $(function () {
         log('Скрипт запущен');
 
-        // === Глобальный обработчик клика по кнопке сортировки Ц/К ===
-        // Делегируем на document, чтобы работало для любых таблиц (включая AJAX-подгруженные)
+        // Глобальный обработчик сортировки
         $(document).on('click', '.pq-sort-btn', function (e) {
             e.preventDefault();
             e.stopPropagation();
-            const $table = $(this).closest('table');
-            sortTableByPQ($table);
+            sortTableByPQ($(this).closest('table'));
         });
 
-        // === Наблюдатель за основным контентом ===
-        const mainObserver = new MutationObserver((mutations) => {
+        // Универсальный наблюдатель за добавлением таблиц
+        const processNewTables = (mutations) => {
             for (const mutation of mutations) {
                 for (const node of mutation.addedNodes) {
                     if (node.nodeType !== 1) continue;
                     const $node = $(node);
-                    const $tables = $node.find('table').addBack('table');
+                    const $tables = $node.is('table')
+                        ? $node
+                        : $node.find('table').addBack('table');
                     $tables.each((i, tbl) => {
                         if ($(tbl).find('thead').length > 0 && $(tbl).find('tbody').length > 0) {
                             addPQColumn(tbl);
@@ -164,79 +180,41 @@
                     });
                 }
             }
-        });
+        };
 
-        const mainContent = document.querySelector('div#mainContent');
-        if (mainContent) {
-            mainObserver.observe(mainContent, { childList: true, subtree: true });
-        }
+        // Наблюдатели за ключевыми контейнерами
+        const containers = [
+            'div#mainContent',
+            '#offer-list',
+            '#materials-offer-list',
+            'div.modal'
+        ];
 
-        // === Наблюдатель за модалкой оборудования ===
-        const offerListObserver = new MutationObserver((mutations) => {
-            for (const mutation of mutations) {
-                for (const node of mutation.addedNodes) {
-                    if (node.nodeType !== 1) continue;
-                    const $node = $(node);
-                    const $tables = $node.find('table').addBack('table');
-                    $tables.each((i, tbl) => {
-                        if ($(tbl).find('thead').length > 0 && $(tbl).find('tbody').length > 0) {
-                            addPQColumn(tbl);
-                        }
-                    });
-                }
+        containers.forEach(sel => {
+            const el = document.querySelector(sel);
+            if (el) {
+                const obs = new MutationObserver(processNewTables);
+                obs.observe(el, { childList: true, subtree: true });
+                log('Наблюдатель установлен за', sel);
             }
         });
 
-        const offerList = document.querySelector('#offer-list');
-        if (offerList) {
-            offerListObserver.observe(offerList, { childList: true, subtree: true });
-        }
-
-        // === Наблюдатель за модалкой снабжения (materials-offer-list) ===
-        const materialsObserver = new MutationObserver((mutations) => {
-            for (const mutation of mutations) {
-                for (const node of mutation.addedNodes) {
-                    if (node.nodeType !== 1) continue;
-                    const $node = $(node);
-                    const $tables = $node.find('table').addBack('table');
-                    $tables.each((i, tbl) => {
-                        if ($(tbl).find('thead').length > 0 && $(tbl).find('tbody').length > 0) {
-                            addPQColumn(tbl);
-                        }
-                    });
-                }
-            }
-        });
-
-        const materialsList = document.querySelector('#materials-offer-list');
-        if (materialsList) {
-            materialsObserver.observe(materialsList, { childList: true, subtree: true });
-        }
-
-        // === Наблюдатель за body (универсальный для модалок) ===
-        const modalObserver = new MutationObserver((mutations) => {
-            for (const mutation of mutations) {
-                for (const node of mutation.addedNodes) {
-                    if (node.nodeType !== 1) continue;
-                    const $node = $(node);
-                    const $tables = $node.find('table').addBack('table');
-                    $tables.each((i, tbl) => {
-                        if ($(tbl).find('thead').length > 0 && $(tbl).find('tbody').length > 0) {
-                            addPQColumn(tbl);
-                        }
-                    });
-                }
-            }
-        });
-        modalObserver.observe(document.body, { childList: true, subtree: true });
-
-        // === Первичная обработка существующих таблиц ===
-        setTimeout(() => {
+        // Первичная обработка существующих таблиц (с повторными попытками)
+        const tryProcessExisting = (attempt = 1) => {
+            let found = 0;
             $('table').each((i, tbl) => {
                 if ($(tbl).find('thead').length > 0 && $(tbl).find('tbody').length > 0) {
                     addPQColumn(tbl);
+                    found++;
                 }
             });
-        }, 500);
+            log(`Попытка ${attempt}: обработано таблиц: ${found}`);
+
+            if (found === 0 && attempt < 5) {
+                setTimeout(() => tryProcessExisting(attempt + 1), 500);
+            }
+        };
+
+        setTimeout(() => tryProcessExisting(), 300);
     });
 })();
