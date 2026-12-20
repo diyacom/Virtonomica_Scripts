@@ -7,6 +7,7 @@
 // @description Модификация страницы "Снабжение" (Расчет Ц/К + сортировка)
 // @include     http*://*virtonomic*.*/*/main/unit/view/*/supply*
 // @include     http*://*virtonomic*.*/*/main/unit/view/*
+// @exclude     http*://*virtonomic*.*/*/main/unit/view/*/technology
 // @downloadURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
 // @updateURL   https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Supply.js
 // ==/UserScript==
