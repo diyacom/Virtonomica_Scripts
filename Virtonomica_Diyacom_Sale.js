@@ -1,133 +1,160 @@
 // ==UserScript==
 // @name        Virtonomica:Diyacom_Sale
 // @namespace   Violentmonkey Scripts
-// @include     http*://virtonomic*.*/*/main/unit/view/*/sale*
-// @include     http*://virtonomic*.*/*/main/geo/citylist/*
 // @grant       none
-// @version     1.1
-// @author      -
-// @description Модификация страницы "Сбыт"
+// @version     1.2
+// @author      Diyacom
+// @description Модификация страницы "Сбыт" (расчёт цены с учётом себестоимости и ЕНВД)
+// @match       *://*virtonomic*.*/*/main/unit/view/*/sale*
+// @match       *://*virtonomic*.*/*/main/geo/citylist/*
 // @downloadURL https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Sale.js
 // @updateURL   https://raw.githubusercontent.com/diyacom/Virtonomica_Scripts/main/Virtonomica_Diyacom_Sale.js
 // ==/UserScript==
 
-//    alert('FFF');
-  function ENVD_Save(){
-//        console.log('ENVD_Save');
-        $.ajax({
-          url: "https://virtonomica.ru/api/vera/main/geo/region/envd?format=json&region_id=331858", // строка, содержащая URL адрес, на который отправляется запрос
-          success: function(data){
-//          console.log(data.data);
-            window.localStorage.setItem('ENVD', JSON.stringify(data.data));
-	  	      var EN = JSON.parse(window.localStorage.getItem('ENVD'));
-            for (var key in EN) {
-              console.log(EN[key].product_name)
+(function () {
+    'use strict';
+
+    // === Настройки ===
+    const DEBUG = false;
+    const log = (...args) => { if (DEBUG) console.log('[Sale]', ...args); };
+
+    const STORAGE_KEY = 'ENVD';
+    const PRICE_INPUT_WIDTH = '60%';
+    const MIN_PRICE_MARKUP = 0.01; // минимальная наценка, чтобы цена не была равна себестоимости
+
+    // === Утилиты ===
+
+    // Извлекаем region_id из URL страницы или из DOM
+    function getRegionId() {
+        // Вариант 1: из URL (например, /vera/main/...)
+        const match = location.pathname.match(/^\/([^/]+)\//);
+        if (match) return match[1]; // 'vera', 'alpha', etc.
+        // Вариант 2: хардкод как fallback (заменить на актуальный)
+        return 'vera';
+    }
+
+    // Парсим число из строки (убираем пробелы, поддерживаем точку и запятую)
+    function parseNumber(str) {
+        if (!str) return null;
+        const cleaned = String(str).replace(/\s/g, '').replace(',', '.');
+        const match = cleaned.match(/(\d+(?:\.\d+)?)/);
+        return match ? parseFloat(match[1]) : null;
+    }
+
+    // === Работа с ЕНВД ===
+
+    function loadENVDFromStorage() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            log('Ошибка чтения ENVD из localStorage:', e);
+            return null;
+        }
+    }
+
+    function saveENVDToStorage(data) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+            log('Ошибка сохранения ENVD:', e);
+        }
+    }
+
+    // Загружаем ЕНВД с сервера. Возвращает Promise.
+    function fetchENVD() {
+        const regionId = getRegionId();
+        const url = `https://virtonomica.ru/api/${regionId}/main/geo/region/envd?format=json&region_id=331858`;
+        // ⚠️ region_id=331858 — хардкод. Нужно сделать динамическим!
+
+        return $.ajax({ url, dataType: 'json' })
+            .then(response => {
+                if (response && response.data) {
+                    saveENVDToStorage(response.data);
+                    log('ЕНВД загружено, продуктов:', Object.keys(response.data).length);
+                    return response.data;
+                }
+                throw new Error('Неверный формат ответа');
+            });
+    }
+
+    // === Основная логика ===
+
+    function processCards(ENVD) {
+        const $cards = $('#main-tab > div > div > div.sales-cards');
+        if ($cards.length === 0) {
+            log('Карточки продаж не найдены');
+            return;
+        }
+
+        // Подправляем ширину всех инпутов цен
+        $('div.edit_field_price > input').css('width', PRICE_INPUT_WIDTH);
+
+        $cards.each(function () {
+            const $card = $(this);
+            const product_id = $card.find('form > input[name="product_id"]').val();
+            if (!product_id) return;
+
+            $card.attr('id', `Card_${product_id}`);
+
+            // Инпут цены
+            const $priceInput = $card.find('div > div > form > div.col-sm-3.text-left > div > input');
+            $priceInput.attr('id', `Price_${product_id}`).css('width', PRICE_INPUT_WIDTH);
+
+            // Себестоимость (в последней ячейке 3-й строки таблицы)
+            const $lastCell = $card.find('div.table-responsive > table > tbody > tr:nth-child(3) > td:last-child');
+            const costPrice = parseNumber($lastCell.text());
+
+            // Кнопка "Себестоимость + копейка"
+            if (costPrice !== null) {
+                const targetPrice = costPrice + MIN_PRICE_MARKUP;
+                const $btnCost = $('<button class="btn btn-circle btn-success btn-xs" title="Цена = себестоимость + 0.01">cc</button>')
+                    .css('margin-right', '5px')
+                    .on('click', () => $priceInput.val(targetPrice));
+                $priceInput.parent().before($btnCost);
             }
-//            EN.each(function(id){
-//              console.log(EN[id]);
-//              console.log(id);
-//            })
-          },
-          statusCode: {
-            200: function () { // выполнить функцию если код ответа HTTP 200
-              console.log( "Ok" );
+
+            // Кнопка "+ЕНВД%"
+            const envdEntry = ENVD && ENVD[product_id];
+            const envdTax = envdEntry ? parseFloat(envdEntry.tax) : 0;
+
+            if (costPrice !== null && envdTax > 0) {
+                const priceWithTax = costPrice + (costPrice / 100) * envdTax;
+                const $btnEnvd = $(`<button class="btn btn-circle btn-success btn-xs" title="+${envdTax}% ЕНВД">+E(${envdTax})</button>`)
+                    .css('margin-right', '5px')
+                    .on('click', () => $priceInput.val(priceWithTax));
+                $priceInput.parent().before($btnEnvd);
+            } else if (!envdEntry) {
+                log(`Продукт ${product_id} отсутствует в данных ЕНВД`);
             }
-          }
-        })
-  }
-  function SetPrice(inp){
-    var sel = '#Price_'+inp;
-//    alert(sel);
-    $(sel).val(333);
-//    console.log($(sel));
-  };
+        });
+    }
 
-  var ENVD = JSON.parse(window.localStorage.getItem('ENVD'));
-  if (ENVD == null) {
-    ENVD_Save();
-  }
+    // === Точка входа ===
 
-//  Выполняем скрипт после прогрузки страницы
-  $(document).ready(function() {
+    $(function () {
+        log('Скрипт запущен');
 
-    var script = document.createElement("script");
-//script.textContent = SetPrice.toString();
-//document.documentElement.appendChild(script);
+        let ENVD = loadENVDFromStorage();
 
-//    Подправляем ширину колонки
-    $('div.edit_field_price > input').css('width', '35%');
+        const run = () => processCards(ENVD);
 
-//  Получаем селектор на карточку продукта
-    var cards = $('#main-tab > div > div > div.sales-cards');
-//  С каждой карточкой выполнем...
-
-    cards.each(function(id){
-//      Получаем id продукта и помечаем карточку для удобства редактирования в дальнейшем
-      var product_id = $('form > input[name="product_id"]', this).val();
-//      console.log(product_id);
-//      console.log($(this));
-      $(this).attr('id', 'Card_'+product_id);
-
-      var Price_Edit = $('div > div > form > div.col-sm-3.text-left > div > input', this);
-      Price_Edit.attr('id', 'Price_'+product_id);
-      Price_Edit.css('width','60%');
-
-// На фабриках и складах различные колонки сбыта
-//      var ss = $('div.table-responsive > table > tbody > tr:nth-child(3) > td:nth-child(2)', this)//.text();
-      var ss = $('div.table-responsive > table > tbody > tr:nth-child(3) > td:last-child', this)//.text();
-
-      ss = /(\d+\.*\d*)/.exec(ss.text().replace(/\s/g, ''));
-//      console.log(ss);
-      if ( ss != null ) { ss = Number(ss[1])+0.01};
-
-
-//      var btn_ss = `<div id="SS_${product_id}"> <button class="btn btn-circle btn-success btn-xs">	cc	</button> </div>`;
-      var btn_ss = `<button id="SS_${product_id}"  class="btn btn-circle btn-success btn-xs">	cc	</button>`;
-//      btn_ss.onclick = function(){Price_Edit.val(ss)};
-
-      Price_Edit.parent().before(btn_ss);
-      $(`#SS_${product_id}`).css('margin-right','5px');
-      if ( ss != null ) {
-//        console.log(`HHHHHHHHHHH_{product_id}`);
-        $(`#SS_${product_id}`).click(function(){Price_Edit.val(ss)});
-      }
-
-//      console.log(ENVD[product_id]);
-      if (ENVD[product_id] != undefined) {
-        var ENVD_Val = Number(ENVD[product_id]['tax']);
-      }
-      if (ENVD[product_id] == undefined) { console.log('ENVD['+product_id+']'); }
-//        return 0
-      var btn_e = `<div id="E_${product_id}" class="btn btn-circle btn-success btn-xs">	+E(${ENVD_Val})	</div>`;
-      Price_Edit.parent().before(btn_e);
-      if ( ss != null ) {
-        ss = Number(ss);
-        console.log(Price_Edit);
-//        var ep = 0.01+ss/100*ENVD_Val+ss;
-//        var ep = ss + ENVD_Val;
-        console.log(product_id);
-//        Price_Edit.val(333);
-        $(`#E_${product_id}`).click(function()   { Price_Edit.val(ss + ss / 100 * ENVD_Val)  });
-      } // else{console.log('ss false', ss)}
-
+        if (ENVD) {
+            // Данные уже есть — сразу обрабатываем
+            run();
+        } else {
+            // Загружаем данные, потом обрабатываем
+            fetchENVD()
+                .then(data => {
+                    ENVD = data;
+                    run();
+                })
+                .catch(err => {
+                    console.error('[Sale] Не удалось загрузить ЕНВД:', err);
+                    // Всё равно пробуем обработать карточки — без кнопок +E
+                    run();
+                });
+        }
     });
 
-
-//  $(window).ready(function(){
-//    var envd_s = $('#envd > table');
-    var price_s = $('#main-tab > div > div > div.sales-cards > div > div > form > div.col-sm-3.text-left > div > input');
-
-//    price_s.append($(':button.btn-success'));
-//    price_s.add(':button.btn btn-circle btn-success btn-xs');
-//    price_s.append('<button class="btn">	+11%	</button>');
-//    price_s.after('<button class="btn btn-circle btn-success btn-xs">	+11%	</button>');
-  })
-// ==UserScript==
-// @name        New script
-// @namespace   Violentmonkey Scripts
-// @match       *://example.org/*
-// @grant       none
-// @version     1.0
-// @author      -
-// @description 12.12.2024, 20:36:22
-// ==/UserScript==
+})();
